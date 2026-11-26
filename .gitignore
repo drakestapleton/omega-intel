@@ -1,0 +1,6 @@
+build/
+*.bin
+*.spv
+*.tmp
+*.o
+*.log

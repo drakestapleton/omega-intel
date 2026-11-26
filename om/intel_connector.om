@@ -1,0 +1,746 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note om/intel_connector.om: Pure seeded-Omega (om2) Intel Xe2/Xe3 TargetDesc hardware profile table,
+note physical contract checker, OpenCL/Vulkan/drm-xe workload router, and honest silicon probe.
+note Compiles cleanly with seed/out/omc for BOTH AArch64 and target x86linux.
+note
+note Usage:
+note   intel_connector profiles
+note   intel_connector route TARGET MODE KERNEL SLM GRF SIMD WG [FEAT]
+note   intel_connector probe [PATH]
+note   intel_connector selftest
+note
+note TARGET: xe2-lnl | xe2-bmg | xe3-ptl
+note MODE:   auto | drm-xe | opencl | vulkan
+note KERNEL: vadd | fsum16 | gemm16 | rmsnorm | fence | ocl-compute | vk-compute
+note
+note Exit codes:
+note   0 = PASS / routed / hardware found
+note   1 = FAIL / physical contract refused (fail-closed)
+note   2 = usage / bad CLI argument
+note   3 = BLOCKED_HARDWARE / NOT_RUN (physical Intel Xe silicon absent)
+om2
+
+text tuse "usage: intel_connector profiles | route TARGET MODE KERNEL SLM GRF SIMD WG [FEAT] | probe [PATH] | selftest\n"
+text tcmd_prof "profiles"
+text tcmd_route "route"
+text tcmd_probe "probe"
+text tcmd_self "selftest"
+
+text tt_lnl "xe2-lnl"
+text tt_bmg "xe2-bmg"
+text tt_ptl "xe3-ptl"
+
+text tm_auto "auto"
+text tm_xe "drm-xe"
+text tm_ocl "opencl"
+text tm_vk "vulkan"
+
+text tk_vadd "vadd"
+text tk_fsum "fsum16"
+text tk_gemm "gemm16"
+text tk_rms "rmsnorm"
+text tk_fence "fence"
+text tk_ocl "ocl-compute"
+text tk_vk "vk-compute"
+
+text tdev0 "/dev/dri/renderD128"
+text tdev1 "/dev/dri/renderD129"
+text tdev2 "/dev/dri/renderD130"
+text tdev3 "/dev/dri/renderD131"
+
+text tprof_hdr "INTEL_XE_PROFILES count=3\n"
+text tprof_lnl "  0 xe2-lnl  arch=Xe2-LPG  cores=8  xve=64  simd=16,32 grf_std=128 grf_max=256 slm_max=131072 wg_max=1024 l1_kb=256 l2_kb=8192  mem=coherent_sysmem pat=1 feat=0x0ff\n"
+text tprof_bmg "  1 xe2-bmg  arch=Xe2-HPG  cores=20 xve=160 simd=16,32 grf_std=128 grf_max=256 slm_max=131072 wg_max=1024 l1_kb=256 l2_kb=18432 mem=discrete_vram   pat=0 feat=0x0ff\n"
+text tprof_ptl "  2 xe3-ptl  arch=Xe3-LPG  cores=12 xve=96  simd=16,32 grf_std=128 grf_max=256 slm_max=131072 wg_max=1024 l1_kb=256 l2_kb=16384 mem=coherent_sysmem pat=1 feat=0x1ff\n"
+
+text troute_pre "ROUTE target="
+text troute_be " backend="
+text tbe_xe "drm-xe-ccs(om/xe/launch.om)"
+text tbe_ocl "opencl-spirv(cl_khr_il_program)"
+text tbe_vk "vulkan-spirv(omega-spirv-glcompute)"
+text troute_slm " slm="
+text troute_grf " grf="
+text troute_simd " simd="
+text troute_wg " wg="
+text troute_pat " pat_index="
+text tnl "\n"
+
+text tref_pre "REFUSE code="
+text tref_rsn " reason="
+text tr_tgt "unknown_target"
+text tr_slm "slm_overflow"
+text tr_grf "grf_budget_exceeded"
+text tr_simd "invalid_subgroup_simd_width"
+text tr_wg "invalid_workgroup_size"
+text tr_feat "missing_hardware_feature"
+text tr_route "kernel_incompatible_with_backend"
+
+text tprobe_ok "INTEL_XE_PROBE status=PASS verdict=PASS compute_engine_found\n"
+text tprobe_no "INTEL_XE_PROBE status=NOT_RUN verdict=BLOCKED_HARDWARE reason=no_intel_xe_render_node\n"
+
+text tself_ok_hw "INTEL_CONNECTOR_SELFTEST PASS checks=6 controls=7 hw=PASS\n"
+text tself_ok_no "INTEL_CONNECTOR_SELFTEST PASS checks=6 controls=7 hw=BLOCKED_HARDWARE/NOT_RUN\n"
+text tself_fail "INTEL_CONNECTOR_SELFTEST FAIL\n"
+
+note TargetDesc table geometry (16 ulong fields per target, 3 Intel Xe2/Xe3 targets)
+const TD_FIELDS ulong 16
+const TD_COUNT ulong 3
+
+const TID_XE2_LNL ulong 0
+const TID_XE2_BMG ulong 1
+const TID_XE3_PTL ulong 2
+const TID_INVALID ulong 99
+
+note TargetDesc field indices
+const TDF_ARCH ulong 0
+const TDF_CORES ulong 1
+const TDF_XVES ulong 2
+const TDF_SIMD_MIN ulong 3
+const TDF_SIMD_MAX ulong 4
+const TDF_GRF_STD ulong 5
+const TDF_GRF_MAX ulong 6
+const TDF_SLM_MAX ulong 7
+const TDF_WG_MAX ulong 8
+const TDF_L1D_KB ulong 9
+const TDF_L2_KB ulong 10
+const TDF_MEMDOM ulong 11
+const TDF_PAT_IDX ulong 12
+const TDF_FEAT ulong 13
+const TDF_EXEC ulong 14
+const TDF_SUBG_MASK ulong 15
+
+note Feature bitmask bits
+const FEAT_XMX ulong 1
+const FEAT_DPAS ulong 2
+const FEAT_BF16 ulong 4
+const FEAT_INT8 ulong 8
+const FEAT_LSC_A64 ulong 16
+const FEAT_DRM_XE ulong 32
+const FEAT_OCL_SPV ulong 64
+const FEAT_VK_SPV ulong 128
+const FEAT_FP8 ulong 256
+
+note Routing modes
+const MODE_AUTO ulong 0
+const MODE_DRM_XE ulong 1
+const MODE_OPENCL ulong 2
+const MODE_VULKAN ulong 3
+const MODE_INVALID ulong 99
+
+note Kernel classes
+const KK_NATIVE_XE ulong 1
+const KK_OCL_COMPUTE ulong 2
+const KK_VK_COMPUTE ulong 3
+const KK_INVALID ulong 99
+
+note Route outputs
+const ROUTE_REFUSED ulong 0
+const ROUTE_DRM_XE ulong 1
+const ROUTE_OPENCL_SPV ulong 2
+const ROUTE_VULKAN_SPV ulong 3
+
+note Physical contract refusal codes (fail-closed)
+const RC_OK ulong 0
+const RC_ERR_TARGET ulong 1
+const RC_ERR_SLM ulong 2
+const RC_ERR_GRF ulong 3
+const RC_ERR_SIMD ulong 4
+const RC_ERR_WG ulong 5
+const RC_ERR_FEAT ulong 6
+const RC_ERR_ROUTE ulong 7
+
+const XE_CLASS_COMPUTE ulong 4
+
+global td_tbl ulong 48
+global greq ulong 8
+global gres ulong 4
+global garg uchar 64
+global gpath uchar 4096
+global gqbuf uchar 2048
+global gnum uchar 32
+
+fn emit_s t view uchar * to void
+n = write 1 t 0 len t
+end
+
+fn emit_err t view uchar * to void
+n = write 2 t 0 len t
+end
+
+fn emit_u v ulong to void
+if eq v 0
+put gnum 0 48
+n = write 1 gnum 0 1
+ret
+end
+k = ulong 32
+x = v
+while gt x 0 bound 32
+k = sub k 1
+put gnum k uchar add 48 rem x 10
+x = div x 10
+end
+n = write 1 gnum k sub 32 k
+end
+
+fn argis i ulong t view uchar * to bool
+n = argread i garg 0 len garg
+if ne n long len t
+ret false
+end
+for k ulong len t
+if ne get garg k get t k
+ret false
+end
+end
+ret true
+end
+
+fn parseu ai ulong to ulong
+n = argread ai garg 0 len garg
+if or le n 0 gt n 20
+emit_err tuse
+exit 2
+end
+v = ulong 0
+for i ulong ulong n
+c = get garg i
+if or lt c 48 gt c 57
+emit_err tuse
+exit 2
+end
+v = add mul v 10 ulong sub c 48
+end
+ret v
+end
+
+fn td_set tid ulong f ulong v ulong to void
+put td_tbl add mul tid TD_FIELDS f v
+end
+
+fn td_get tid ulong f ulong to ulong
+ret get td_tbl add mul tid TD_FIELDS f
+end
+
+fn td_init_hw tid ulong arch ulong cores ulong xves ulong l2kb ulong to void
+td_set tid TDF_ARCH arch
+td_set tid TDF_CORES cores
+td_set tid TDF_XVES xves
+td_set tid TDF_SIMD_MIN 16
+td_set tid TDF_SIMD_MAX 32
+td_set tid TDF_GRF_STD 128
+td_set tid TDF_GRF_MAX 256
+td_set tid TDF_SLM_MAX 131072
+td_set tid TDF_WG_MAX 1024
+td_set tid TDF_L1D_KB 256
+td_set tid TDF_L2_KB l2kb
+td_set tid TDF_EXEC 1
+td_set tid TDF_SUBG_MASK 48
+end
+
+fn td_init_mem tid ulong memd ulong pat ulong feat ulong to void
+td_set tid TDF_MEMDOM memd
+td_set tid TDF_PAT_IDX pat
+td_set tid TDF_FEAT feat
+end
+
+fn td_init_all to void
+note 0: Intel Xe2-LPG Lunar Lake (8 Xe2-cores, 64 XVEs, 8 MiB L2, coherent SYSMEM pat_index=1)
+td_init_hw TID_XE2_LNL 2 8 64 8192
+td_init_mem TID_XE2_LNL 1 1 255
+note 1: Intel Xe2-HPG Battlemage / Arc B580 (20 Xe2-cores, 160 XVEs, 18 MiB L2, discrete VRAM)
+td_init_hw TID_XE2_BMG 2 20 160 18432
+td_init_mem TID_XE2_BMG 2 0 255
+note 2: Intel Xe3-LPG Panther Lake (12 Xe3-cores, 96 XVEs, 16 MiB L2, coherent SYSMEM pat_index=1, +FP8)
+td_init_hw TID_XE3_PTL 3 12 96 16384
+td_init_mem TID_XE3_PTL 1 1 511
+end
+
+fn set_req_id tid ulong mode ulong kkind ulong to void
+put greq 0 tid
+put greq 1 mode
+put greq 2 kkind
+end
+
+fn set_req_res slm ulong grf ulong simd ulong wg ulong feat ulong to void
+put greq 3 slm
+put greq 4 grf
+put greq 5 simd
+put greq 6 wg
+put greq 7 feat
+end
+
+fn check_contract to ulong
+tid = get greq 0
+mode = get greq 1
+kkind = get greq 2
+slm = get greq 3
+grf = get greq 4
+simd = get greq 5
+wg = get greq 6
+feat = get greq 7
+if ge tid TD_COUNT
+ret RC_ERR_TARGET
+end
+if gt slm td_get tid TDF_SLM_MAX
+ret RC_ERR_SLM
+end
+if or eq grf 0 gt grf td_get tid TDF_GRF_MAX
+ret RC_ERR_GRF
+end
+if and eq mode MODE_DRM_XE gt grf td_get tid TDF_GRF_STD
+ret RC_ERR_GRF
+end
+if and ne simd 16 ne simd 32
+ret RC_ERR_SIMD
+end
+if or eq wg 0 gt wg td_get tid TDF_WG_MAX
+ret RC_ERR_WG
+end
+if ne rem wg simd 0
+ret RC_ERR_WG
+end
+avail = td_get tid TDF_FEAT
+if ne and feat avail feat
+ret RC_ERR_FEAT
+end
+if and eq mode MODE_DRM_XE ne kkind KK_NATIVE_XE
+ret RC_ERR_ROUTE
+end
+ret RC_OK
+end
+
+fn route_workload to ulong
+tid = get greq 0
+mode = get greq 1
+kkind = get greq 2
+grf = get greq 4
+rc = check_contract
+put gres 1 rc
+if ne rc RC_OK
+put gres 0 ROUTE_REFUSED
+ret ROUTE_REFUSED
+end
+if eq mode MODE_DRM_XE
+put gres 0 ROUTE_DRM_XE
+ret ROUTE_DRM_XE
+end
+if eq mode MODE_OPENCL
+put gres 0 ROUTE_OPENCL_SPV
+ret ROUTE_OPENCL_SPV
+end
+if eq mode MODE_VULKAN
+put gres 0 ROUTE_VULKAN_SPV
+ret ROUTE_VULKAN_SPV
+end
+note MODE_AUTO routing policy
+if eq kkind KK_VK_COMPUTE
+put gres 0 ROUTE_VULKAN_SPV
+ret ROUTE_VULKAN_SPV
+end
+if eq kkind KK_OCL_COMPUTE
+put gres 0 ROUTE_OPENCL_SPV
+ret ROUTE_OPENCL_SPV
+end
+if le grf td_get tid TDF_GRF_STD
+put gres 0 ROUTE_DRM_XE
+ret ROUTE_DRM_XE
+end
+note Large GRF (129..256) routes automatically to OpenCL SPIR-V (cl_khr_il_program)
+put gres 0 ROUTE_OPENCL_SPV
+ret ROUTE_OPENCL_SPV
+end
+
+fn emit_target_name tid ulong to void
+if eq tid TID_XE2_LNL
+emit_s tt_lnl
+ret
+end
+if eq tid TID_XE2_BMG
+emit_s tt_bmg
+ret
+end
+emit_s tt_ptl
+end
+
+fn emit_refusal_reason rc ulong to void
+if eq rc RC_ERR_TARGET
+emit_s tr_tgt
+ret
+end
+if eq rc RC_ERR_SLM
+emit_s tr_slm
+ret
+end
+if eq rc RC_ERR_GRF
+emit_s tr_grf
+ret
+end
+if eq rc RC_ERR_SIMD
+emit_s tr_simd
+ret
+end
+if eq rc RC_ERR_WG
+emit_s tr_wg
+ret
+end
+if eq rc RC_ERR_FEAT
+emit_s tr_feat
+ret
+end
+emit_s tr_route
+end
+
+fn parse_target ai ulong to ulong
+if argis ai tt_lnl
+ret TID_XE2_LNL
+end
+if argis ai tt_bmg
+ret TID_XE2_BMG
+end
+if argis ai tt_ptl
+ret TID_XE3_PTL
+end
+ret TID_INVALID
+end
+
+fn parse_mode ai ulong to ulong
+if argis ai tm_auto
+ret MODE_AUTO
+end
+if argis ai tm_xe
+ret MODE_DRM_XE
+end
+if argis ai tm_ocl
+ret MODE_OPENCL
+end
+if argis ai tm_vk
+ret MODE_VULKAN
+end
+ret MODE_INVALID
+end
+
+fn parse_kernel ai ulong to ulong
+if argis ai tk_vadd
+ret KK_NATIVE_XE
+end
+if argis ai tk_fsum
+ret KK_NATIVE_XE
+end
+if argis ai tk_gemm
+ret KK_NATIVE_XE
+end
+if argis ai tk_rms
+ret KK_NATIVE_XE
+end
+if argis ai tk_fence
+ret KK_NATIVE_XE
+end
+if argis ai tk_ocl
+ret KK_OCL_COMPUTE
+end
+if argis ai tk_vk
+ret KK_VK_COMPUTE
+end
+ret KK_INVALID
+end
+
+fn put32 a edit uchar * off ulong v ulong to void
+for k ulong 4
+put a add off k uchar and shr v mul k 8 255
+end
+end
+
+fn get32 a view uchar * off ulong to ulong
+v = ulong 0
+for k ulong 4
+v = or v shl ulong get a add off k mul k 8
+end
+ret v
+end
+
+fn gq16 off ulong to ulong
+ret or ulong get gqbuf off shl ulong get gqbuf add off 1 8
+end
+
+fn gq32 off ulong to ulong
+v = ulong 0
+for k ulong 4
+v = or v shl ulong get gqbuf add off k mul k 8
+end
+ret v
+end
+
+fn xe_query_engines fd int to bool
+q = new uchar 40 0
+put32 edit q 8 0
+put32 edit q 12 0
+r = kfdctl fd 3223872576 q 0 40 gqbuf 0 2048
+if lt r 0
+ret false
+end
+need = get32 view q 12
+if or eq need 0 gt need 2048
+ret false
+end
+r2 = kfdctl fd 3223872576 q 0 40 gqbuf 0 2048
+if lt r2 0
+ret false
+end
+neng = gq32 0
+if or eq neng 0 gt neng 60
+ret false
+end
+for i ulong neng
+base = add 8 mul i 32
+ec = gq16 base
+if eq ec XE_CLASS_COMPUTE
+ret true
+end
+end
+ret false
+end
+
+fn probe_path_text p view uchar * to bool
+for i ulong len p
+put gpath i get p i
+end
+fd = fopen gpath 0 len p 2 0
+if lt fd 0
+ret false
+end
+ok = xe_query_engines int fd
+c = fclose int fd
+ret ok
+end
+
+fn probe_any_xe to bool
+if probe_path_text tdev0
+ret true
+end
+if probe_path_text tdev1
+ret true
+end
+if probe_path_text tdev2
+ret true
+end
+ret probe_path_text tdev3
+end
+
+fn do_profiles to int
+emit_s tprof_hdr
+emit_s tprof_lnl
+emit_s tprof_bmg
+emit_s tprof_ptl
+ret 0
+end
+
+fn do_route to int
+if or lt argcnt 9 gt argcnt 10
+emit_err tuse
+ret 2
+end
+tid = parse_target 2
+mode = parse_mode 3
+kkind = parse_kernel 4
+if or eq mode MODE_INVALID eq kkind KK_INVALID
+emit_err tuse
+ret 2
+end
+slm = parseu 5
+grf = parseu 6
+simd = parseu 7
+wg = parseu 8
+feat = ulong 0
+if eq argcnt 10
+feat = parseu 9
+end
+set_req_id tid mode kkind
+set_req_res slm grf simd wg feat
+rt = route_workload
+if eq rt ROUTE_REFUSED
+rc = get gres 1
+emit_s tref_pre
+emit_u rc
+emit_s tref_rsn
+emit_refusal_reason rc
+emit_s tnl
+ret 1
+end
+emit_s troute_pre
+emit_target_name tid
+emit_s troute_be
+if eq rt ROUTE_DRM_XE
+emit_s tbe_xe
+else
+if eq rt ROUTE_OPENCL_SPV
+emit_s tbe_ocl
+else
+emit_s tbe_vk
+end
+end
+emit_s troute_slm
+emit_u slm
+emit_s troute_grf
+emit_u grf
+emit_s troute_simd
+emit_u simd
+emit_s troute_wg
+emit_u wg
+emit_s troute_pat
+emit_u td_get tid TDF_PAT_IDX
+emit_s tnl
+ret 0
+end
+
+fn do_probe to int
+if ge argcnt 3
+pn = argread 2 gpath 0 len gpath
+if le pn 0
+emit_err tuse
+ret 2
+end
+fd = fopen gpath 0 ulong pn 2 0
+if lt fd 0
+emit_s tprobe_no
+ret 3
+end
+ok = xe_query_engines int fd
+c = fclose int fd
+if ok
+emit_s tprobe_ok
+ret 0
+end
+emit_s tprobe_no
+ret 3
+end
+if probe_any_xe
+emit_s tprobe_ok
+ret 0
+end
+emit_s tprobe_no
+ret 3
+end
+
+fn do_selftest to int
+ok = true
+note Positive check 1: Xe3 Panther Lake auto + native rmsnorm (64 KiB SLM, 96 GRF, SIMD16, WG=64, FP8) -> drm/xe CCS
+set_req_id TID_XE3_PTL MODE_AUTO KK_NATIVE_XE
+set_req_res 65536 96 16 64 FEAT_FP8
+if ne route_workload ROUTE_DRM_XE
+ok = false
+end
+note Positive check 2: Xe2 Lunar Lake auto + native gemm16 with Large GRF (192 GRF > 128) -> OpenCL SPIR-V
+set_req_id TID_XE2_LNL MODE_AUTO KK_NATIVE_XE
+set_req_res 65536 192 16 128 FEAT_DPAS
+if ne route_workload ROUTE_OPENCL_SPV
+ok = false
+end
+note Positive check 3: Xe2 Battlemage auto + vk-compute (32 KiB SLM, 128 GRF, SIMD32, WG=256) -> Vulkan GLCompute SPIR-V
+set_req_id TID_XE2_BMG MODE_AUTO KK_VK_COMPUTE
+set_req_res 32768 128 32 256 FEAT_VK_SPV
+if ne route_workload ROUTE_VULKAN_SPV
+ok = false
+end
+note Positive check 4: Xe3 Panther Lake explicit opencl + vadd -> OpenCL SPIR-V
+set_req_id TID_XE3_PTL MODE_OPENCL KK_NATIVE_XE
+set_req_res 0 64 16 64 FEAT_OCL_SPV
+if ne route_workload ROUTE_OPENCL_SPV
+ok = false
+end
+note Positive check 5: Xe2 Lunar Lake explicit vulkan + rmsnorm -> Vulkan GLCompute SPIR-V
+set_req_id TID_XE2_LNL MODE_VULKAN KK_NATIVE_XE
+set_req_res 16384 128 32 128 FEAT_VK_SPV
+if ne route_workload ROUTE_VULKAN_SPV
+ok = false
+end
+note Positive check 6: Xe2 Battlemage explicit drm-xe + vadd (128 KiB max SLM boundary, 128 GRF) -> drm/xe CCS
+set_req_id TID_XE2_BMG MODE_DRM_XE KK_NATIVE_XE
+set_req_res 131072 128 16 64 FEAT_DRM_XE
+if ne route_workload ROUTE_DRM_XE
+ok = false
+end
+
+note Negative control 1: SLM overflow (131073 > 131072) -> RC_ERR_SLM
+set_req_id TID_XE3_PTL MODE_AUTO KK_NATIVE_XE
+set_req_res 131073 64 16 64 0
+r1 = route_workload
+if or ne r1 ROUTE_REFUSED ne get gres 1 RC_ERR_SLM
+ok = false
+end
+note Negative control 2: Absolute GRF overflow (257 > 256) -> RC_ERR_GRF
+set_req_id TID_XE2_LNL MODE_OPENCL KK_NATIVE_XE
+set_req_res 0 257 16 64 0
+r2 = route_workload
+if or ne r2 ROUTE_REFUSED ne get gres 1 RC_ERR_GRF
+ok = false
+end
+note Negative control 3: Native drm-xe CCS GRF overflow (160 > 128 LargeGrfMode=0 limit) -> RC_ERR_GRF
+set_req_id TID_XE3_PTL MODE_DRM_XE KK_NATIVE_XE
+set_req_res 0 160 16 64 0
+r3 = route_workload
+if or ne r3 ROUTE_REFUSED ne get gres 1 RC_ERR_GRF
+ok = false
+end
+note Negative control 4: Invalid subgroup width (SIMD8 unsupported on Xe2/Xe3) -> RC_ERR_SIMD
+set_req_id TID_XE2_BMG MODE_AUTO KK_NATIVE_XE
+set_req_res 0 64 8 64 0
+r4 = route_workload
+if or ne r4 ROUTE_REFUSED ne get gres 1 RC_ERR_SIMD
+ok = false
+end
+note Negative control 5: Oversized workgroup (2048 > 1024) -> RC_ERR_WG
+set_req_id TID_XE3_PTL MODE_AUTO KK_NATIVE_XE
+set_req_res 0 64 16 2048 0
+r5 = route_workload
+if or ne r5 ROUTE_REFUSED ne get gres 1 RC_ERR_WG
+ok = false
+end
+note Negative control 6: Missing hardware feature (FP8 requested on Xe2-LNL) -> RC_ERR_FEAT
+set_req_id TID_XE2_LNL MODE_AUTO KK_NATIVE_XE
+set_req_res 0 64 16 64 FEAT_FP8
+r6 = route_workload
+if or ne r6 ROUTE_REFUSED ne get gres 1 RC_ERR_FEAT
+ok = false
+end
+note Negative control 7: Non-native kernel forced onto drm-xe CCS -> RC_ERR_ROUTE
+set_req_id TID_XE3_PTL MODE_DRM_XE KK_VK_COMPUTE
+set_req_res 0 64 16 64 0
+r7 = route_workload
+if or ne r7 ROUTE_REFUSED ne get gres 1 RC_ERR_ROUTE
+ok = false
+end
+
+if not ok
+emit_s tself_fail
+ret 1
+end
+if probe_any_xe
+emit_s tself_ok_hw
+else
+emit_s tself_ok_no
+end
+ret 0
+end
+
+fn main to int
+td_init_all
+if lt argcnt 2
+emit_err tuse
+ret 2
+end
+if argis 1 tcmd_prof
+ret do_profiles
+end
+if argis 1 tcmd_route
+ret do_route
+end
+if argis 1 tcmd_probe
+ret do_probe
+end
+if argis 1 tcmd_self
+ret do_selftest
+end
+emit_err tuse
+ret 2
+end
