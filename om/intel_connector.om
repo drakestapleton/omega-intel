@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note om/intel_connector.om: Pure seeded-Omega (om2) Intel Xe2/Xe3 TargetDesc hardware profile table,
 note physical contract checker, OpenCL/Vulkan/drm-xe workload router, and honest silicon probe.
 note Compiles cleanly with seed/out/omc for BOTH AArch64 and target x86linux.

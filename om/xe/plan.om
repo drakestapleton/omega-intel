@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note plan.om: pure seeded-Omega Intel Xe / Panther Lake direct drm/xe compute submission plan.
 note Emits the deterministic ioctl sequence (VM_CREATE -> GEM_CREATE -> VM_BIND -> EXEC_QUEUE_CREATE ->
 note EXEC -> WAIT_USER_FENCE -> teardown) for vadd, fsum16, gemm16, or rmsnorm at a caller VA base.

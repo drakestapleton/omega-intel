@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note records.om: pure seeded-Omega Linux drm/xe ioctl wire-record serializer (mirrors gpu/amd/kfd/records.om).
 note Usage: records TABLE RECORD_INDEX [FIELD_VALUE ...]
 note Serializes the indexed record from requests.tsv to stdout in little-endian wire format.

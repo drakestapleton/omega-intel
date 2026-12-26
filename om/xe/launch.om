@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note launch.om: pure seeded-Omega Intel Xe3 (Panther Lake) direct drm/xe userspace compute driver.
 note Replaces Intel compute-runtime (NEO), libOpenCL, libze_loader, and libdrm for drm/xe submission:
 note   - Queries DRM_IOCTL_XE_DEVICE_QUERY (ENGINES + MEM_REGIONS) to discover compute engine & SYSMEM

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # gate.sh -- Fail-closed verification gate for drakestapleton/omega-intel.
 # Verifies pinned omc SHA-256, 2x deterministic AArch64 + x86linux compilation,
 # native Linux x86-64 11-ioctl drm/xe selftest, CCS batch / Xe3 ISA / plan checks,

@@ -68,4 +68,4 @@ Following Omega's evidence discipline, host and emulated checks are never report
 
 ## License
 
-Licensed under the Apache License, Version 2.0 (see [`LICENSE`](LICENSE)).
+Licensed under the MIT License (see [`LICENSE`](LICENSE)).

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note batch.om: pure seeded-Omega Intel Xe3 (Panther Lake / Xe3Core) CCS batch buffer builder & checker.
 note Bitfields verified against Intel compute-runtime shared/source/generated/xe3_core/hw_cmds_generated_xe3_core.inl:
 note   PIPELINE_SELECT     (1 dw):  0x69040302 (PipelineSelection=GPGPU/Compute, Mask=0x3)
